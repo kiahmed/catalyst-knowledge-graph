@@ -15,7 +15,7 @@ import hashlib
 import json
 from typing import Any
 
-FP_VERSION = "2"   # 2026-11-22: poster colors by the card's own heat (templates/cards/graph.html)
+FP_VERSION = "3"   # 2026-12-01: no arrowhead on two-way types (2026-11-22 v2: poster colors by the card's own heat)
 
 
 def fingerprint(card: dict[str, Any]) -> str:

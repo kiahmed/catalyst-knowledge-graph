@@ -573,6 +573,11 @@
           'text-background-shape': 'roundrectangle',
         },
       },
+      // Two-way types (partners_with, competes_with, benchmarks_against): no arrowhead — there is no direction.
+      {
+        selector: 'edge[rel = "partners_with"], edge[rel = "competes_with"], edge[rel = "benchmarks_against"]',
+        style: { 'target-arrow-shape': 'none' },
+      },
       {
         selector: 'edge.robotics-hover',
         style: {

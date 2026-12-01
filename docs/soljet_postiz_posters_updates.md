@@ -20,6 +20,32 @@ automatically. A consumer has to actually read it (or be pointed at it).
 
 ---
 
+## [2026-12-01] Card relationships gain `order` (1/2/3) + `via` — post the best ripple chain, not just the top edge
+
+**What changed (after the next KG deploy, `make deploy`):** every edge in a card doc's `relationships`
+(Firestore `CKG-Robotics/catalysts/items/<id>`, and the export JSON) carries:
+- `order`: `1` = the story itself (both ends named in the card's news text); `2` = a company hit by the event
+  on a named company (A → B); `3` = a company reached only through an order-2 company (B → C); `null` = background
+  not connected to any named company.
+- `via` (orders 2 and 3 only): the company the impact passes through, so `A —rel→ B` with `via: A` and
+  `B —rel→ C` with `via: B` chain into **A → B → C**.
+Computed deterministically from the card's own edges (no LLM); `evidence_type` stays the separate "how sure"
+signal. Prod today: 1,020 order-1, 7,100 order-2, 532 order-3, 392 background edges; 169 of 1,023 cards have an
+order-3 chain. Additive fields only — nothing existing changed or moved; the images are unchanged.
+
+**Why:** the poster posts each card's top-confidence edge, which is almost always the obvious order-1/2 link.
+The product's value is the second- and third-order dotted lines readers miss.
+
+**Consumer action (soljet-postiz decides the details):**
+1. Pick the chain to post per card: an order-3 edge `B —rel→ C` (`via: B`) plus the order-2 edge that reaches B
+   (`A —rel→ B` or `B —rel→ A`, `via: A`). Prefer `evidence_type` web_grounded or direct, then inferred; skip
+   `speculative` and `flagged: true`; rank by confidence (and `impact_magnitude` when present).
+2. No order-3 chain on the card → post the best order-2 edge (same ranking) — never only the order-1 restatement.
+3. Text shape: "A → B → C: <mechanism of the order-3 edge>" with B named as the link, and the card URL.
+4. Old card docs (exported before the deploy) have no `order`: fall back to today's behaviour.
+
+---
+
 ## [2026-10-27c] Recap cards: one image per company (`kind: entity`), schema 2
 
 **What changed (after the next KG deploy):**

@@ -1,7 +1,7 @@
 # Catalyst knowledge-graph — developer commands (Robotics module).
 # Most commands wrap `docker compose` + `curl` for the tool HTTP endpoints.
 
-.PHONY: help setup doctor up down logs ps ps-short open-items test-ui layers-heal \
+.PHONY: help setup doctor up down logs ps ps-short open-items test-ui layers-heal fix-oneway-partners \
         ingest ingest-dry ingest-prod export watermark check-log firestore-ping \
         reextract backtest \
         render render-batch render-status \
@@ -331,7 +331,7 @@ direction-audit:
 	@set -a; . ./.env.prod; set +a; \
 	  docker compose run --rm --no-deps -v "$(CURDIR):/repo" -w /repo \
 	    -v "$$FIREBASE_DEPLOY_KEY:/tmp/sa.json:ro" -e GOOGLE_APPLICATION_CREDENTIALS=/tmp/sa.json \
-	    -e DUCKDB_GCS_BUCKET="$$DATA_BUCKET" -e GEMINI_API_KEY="$$GEMINI_API_KEY" \
+	    -e DUCKDB_GCS_BUCKET="$$DATA_BUCKET" -e DUCKDB_PATH=/tmp/robotics.duckdb -e GEMINI_API_KEY="$$GEMINI_API_KEY" \
 	    --entrypoint python robotics-ingest dev-utils/direction_audit.py \
 	    $(if $(ID),--id $(ID)) $(if $(IDS),--ids $(IDS)) $(if $(FROM),--from $(FROM)) $(if $(TO),--to $(TO)) \
 	    $(if $(MISSING),--missing) $(if $(RELS),--rel-ids $(RELS)) $(if $(ARTICLE),--fetch-article) \
@@ -349,7 +349,7 @@ direction-audit:
 ENTITY_AUDIT = set -a; . ./.env.prod; set +a; \
 	  docker compose run --rm --no-deps -v "$(CURDIR):/repo" -w /repo \
 	    -v "$$FIREBASE_DEPLOY_KEY:/tmp/sa.json:ro" -e GOOGLE_APPLICATION_CREDENTIALS=/tmp/sa.json \
-	    -e DUCKDB_GCS_BUCKET="$$DATA_BUCKET" -e GEMINI_API_KEY="$$GEMINI_API_KEY" \
+	    -e DUCKDB_GCS_BUCKET="$$DATA_BUCKET" -e DUCKDB_PATH=/tmp/robotics.duckdb -e GEMINI_API_KEY="$$GEMINI_API_KEY" \
 	    --entrypoint python robotics-ingest dev-utils/entity_audit.py
 entity-audit:
 	@$(ENTITY_AUDIT) --audit
@@ -407,6 +407,17 @@ open-items:
 	    -e GCP_PROJECT="$$GCP_PROJECT" -e DUCKDB_GCS_BUCKET="$$DATA_BUCKET" -e DUCKDB_PATH=/tmp/robotics.duckdb \
 	    --entrypoint python robotics-ingest dev-utils/cleanup_checklist.py
 
+# rel 10072 class: partners_with edges whose mechanism is one-way → retype with the mechanism's direction.
+# Plan (read-only + batched LLM, printed); APPLY=1 applies 5 per save via the admin write path
+# (audited, revertible), stops on a failure, resumes on rerun. See dev-utils/fix_oneway_partners.py.
+#   make fix-oneway-partners [APPLY=1]
+fix-oneway-partners:
+	@set -a; . ./.env.prod; set +a; \
+	  docker compose run --rm --no-deps -v "$(CURDIR):/repo" -w /repo \
+	    -v "$$FIREBASE_DEPLOY_KEY:/tmp/sa.json:ro" -e GOOGLE_APPLICATION_CREDENTIALS=/tmp/sa.json \
+	    -e GCP_PROJECT="$$GCP_PROJECT" -e DUCKDB_GCS_BUCKET="$$DATA_BUCKET" -e DUCKDB_PATH=/tmp/robotics.duckdb -e GEMINI_API_KEY="$$GEMINI_API_KEY" \
+	    --entrypoint python robotics-ingest dev-utils/fix_oneway_partners.py $(if $(APPLY),--apply,) $(if $(LIMIT),--limit $(LIMIT),)
+
 # Stale card images: card data changed after its card PNG / graph poster was
 # rendered (live Firestore doc update_time vs bucket image time). Covers every
 # kind of fix (admin edits, direction fixes, merges, re-extraction). Also finds
@@ -455,7 +466,7 @@ reextract-prod:
 	@set -a; . ./.env.prod; set +a; \
 	  docker compose run --rm --no-deps -v "$(CURDIR):/repo" -w /repo \
 	    -v "$$FIREBASE_DEPLOY_KEY:/tmp/sa.json:ro" -e GOOGLE_APPLICATION_CREDENTIALS=/tmp/sa.json \
-	    -e DUCKDB_GCS_BUCKET="$$DATA_BUCKET" -e GEMINI_API_KEY="$$GEMINI_API_KEY" \
+	    -e DUCKDB_GCS_BUCKET="$$DATA_BUCKET" -e DUCKDB_PATH=/tmp/robotics.duckdb -e GEMINI_API_KEY="$$GEMINI_API_KEY" \
 	    --entrypoint python robotics-ingest dev-utils/reextract_prod.py --ids "$(IDS)" $(if $(APPLY),--apply)
 
 # Card embeddings for semantic/hybrid search (src/embed.py). Reads the cloud
@@ -465,7 +476,7 @@ embed:
 	@set -a; . ./.env.prod; set +a; \
 	  docker compose run --rm --no-deps -v "$(CURDIR):/repo" -w /repo \
 	    -v "$$FIREBASE_DEPLOY_KEY:/tmp/sa.json:ro" -e GOOGLE_APPLICATION_CREDENTIALS=/tmp/sa.json \
-	    -e DUCKDB_GCS_BUCKET="$$DATA_BUCKET" -e GEMINI_API_KEY="$$GEMINI_API_KEY" \
+	    -e DUCKDB_GCS_BUCKET="$$DATA_BUCKET" -e DUCKDB_PATH=/tmp/robotics.duckdb -e GEMINI_API_KEY="$$GEMINI_API_KEY" \
 	    --entrypoint python robotics-ingest dev-utils/embed_cards.py \
 	    $(if $(CARD),--card $(CARD)) $(if $(IDS),--ids $(IDS)) $(if $(FROM),--from $(FROM)) $(if $(TO),--to $(TO)) \
 	    $(if $(MISSING),--missing) $(if $(DRY),--dry-run)

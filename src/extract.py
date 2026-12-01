@@ -743,7 +743,7 @@ def extract(entry: dict[str, Any], cfg: RoboticsConfig,
         from . import direction  # noqa: PLC0415
 
         rules = direction.directional_types(cfg.vocab)
-        checked = [i for i, r in enumerate(kept) if r["rel_type"] in rules]
+        checked = [i for i, r in enumerate(kept) if r["rel_type"] in rules or direction.one_way_partner(r)]
         if checked:
             edges = [kept[i] for i in checked]
             names = sorted({n for e in edges for n in (e["entity_a"], e["entity_b"])})

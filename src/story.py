@@ -51,3 +51,37 @@ def _hit(key: str, text: str) -> bool:
 def mentioned(name: str, text: str, aliases: dict[str, set[str]]) -> bool:
     cands = aliases.get(name) or {name, _TICKER.sub("", name).strip()}
     return any(_hit(k, text) for k in cands)
+
+
+def edge_orders(rels: list[dict], named: set[str]) -> list[tuple[int | None, str | None]]:
+    """Impact order of each edge on ONE card, from the card's own graph (no LLM). Seed = the companies the story
+    names (`named`, the in_story set). Distance d(x) = hops from the nearest named company over this card's edges.
+      order 1 — both ends named: the story itself (A and its named counterparts)
+      order 2 — one end named: B is hit by the event on A            (via = A, the named end)
+      order 3 — reached only through an order-2 company: C via B     (via = B, the nearer end)
+    Deeper edges count as 3; an edge not connected to any named company is (None, None) — background.
+    rels: [{"from", "to"}] in card order. Returns [(order, via)] in the same order."""
+    adj: dict[str, set[str]] = defaultdict(set)
+    for r in rels:
+        adj[r["from"]].add(r["to"])
+        adj[r["to"]].add(r["from"])
+    dist = {n: 0 for n in named if n in adj}
+    frontier = list(dist)
+    while frontier:
+        nxt = []
+        for n in frontier:
+            for m in adj[n]:
+                if m not in dist:
+                    dist[m] = dist[n] + 1
+                    nxt.append(m)
+        frontier = nxt
+    out: list[tuple[int | None, str | None]] = []
+    for r in rels:
+        da, db = dist.get(r["from"]), dist.get(r["to"])
+        if da is None or db is None:
+            out.append((None, None))
+            continue
+        order = min(3, 1 + max(da, db))
+        near = r["from"] if da <= db else r["to"]
+        out.append((order, None if order == 1 else near))
+    return out

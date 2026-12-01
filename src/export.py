@@ -216,6 +216,12 @@ def _load_cards(
             }
             for (a, rt, b, c, et, mech, ms, im, fl, sr, st, sub, org) in rel_rows
         ]
+        # Impact order (src/story.py edge_orders): 1 = the story's own named companies, 2 = B hit by the event on A
+        # (via A), 3 = C reached through B (via B); None = background not connected to any named company.
+        for r, (order, via) in zip(rels, story.edge_orders(rels, in_story)):
+            r["order"] = order
+            if via:
+                r["via"] = via
 
         # Internal events (status 'internal' self-loops, docs/ticket-log.md#ticket-internal-events): their own list,
         # never in `relationships`, so no edge view or count sees them. One per (entity, type).

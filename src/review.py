@@ -84,6 +84,7 @@ _AUTO = {
     "merge_internal_event": "rel",       # admin merge flags: that relationship was edited / restored / deleted
     "merge_self_loop_rejected": "rel",
     "merge_direction_conflict": "rel",
+    "partner_type_unclear": "rel",       # dev-utils/fix_oneway_partners.py: retyping / restoring that edge settles it
 }
 
 

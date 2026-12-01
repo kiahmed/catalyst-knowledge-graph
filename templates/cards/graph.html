@@ -140,7 +140,7 @@ edgesSlice.forEach((e, idx) => {
   else if (e.status === "stale") op = 0.4;
   if (e.in_story === false && !NO_STORY_NAMES) op *= 0.45;  // background research (site: same)
   elements.push({ group:"edges", data:{ id:`m${idx}-${e.from}-${e.to}`,
-    source:e.from, target:e.to, _width:_lerp(1,4,conf) * SCALE,
+    source:e.from, target:e.to, rel:e.rel || "", _width:_lerp(1,4,conf) * SCALE,
     _color:color, _opacity:op, _lineStyle:ls }});
 });
 
@@ -175,7 +175,10 @@ const cy = cytoscape({
       "width":"data(_width)", "line-color":"data(_color)",
       "target-arrow-color":"data(_color)", "target-arrow-shape":"triangle",
       "curve-style":"bezier", "line-style":"data(_lineStyle)",
-      "opacity":"data(_opacity)", "arrow-scale":0.9*SCALE, "z-index":1 }}
+      "opacity":"data(_opacity)", "arrow-scale":0.9*SCALE, "z-index":1 }},
+    // Two-way types: no arrowhead (no direction).
+    { selector:'edge[rel = "partners_with"], edge[rel = "competes_with"], edge[rel = "benchmarks_against"]',
+      style:{ "target-arrow-shape":"none" }}
   ],
   // Static poster: no interaction, and no zoom clamping (we fit once).
   userZoomingEnabled:false, userPanningEnabled:false, autoungrabify:true

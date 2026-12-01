@@ -3645,7 +3645,10 @@ function renderMiniGraph(container, card) {
           "line-style": "data(_lineStyle)",
           "opacity": "data(_opacity)",
           "arrow-scale": 0.9
-        }}
+        }},
+        // Two-way types: no arrowhead (no direction).
+        { selector: 'edge[rel = "partners_with"], edge[rel = "competes_with"], edge[rel = "benchmarks_against"]',
+          style: { "target-arrow-shape": "none" } }
       ],
       wheelSensitivity: 0.2,
       minZoom: 0.3,

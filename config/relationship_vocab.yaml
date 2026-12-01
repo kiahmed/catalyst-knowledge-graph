@@ -27,7 +27,9 @@ vocabulary:
   - name: partners_with
     description: >
       Two entities form a joint venture, strategic partnership, co-development,
-      or alliance. Symmetric — no direction implied.
+      or alliance where BOTH sides contribute. Symmetric — no direction implied.
+      If one side supplies, manufactures for, deploys, pilots, invests in,
+      acquires, or builds on the other, use that one-way type instead.
     directional: false
     min_evidence: inferred
     fallback: drop

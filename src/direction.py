@@ -16,6 +16,7 @@ this card's own text.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Callable, Literal
 
 import duckdb
@@ -26,6 +27,16 @@ log = logging.getLogger("robotics.direction")
 
 _ARTICLE_CHARS = 6000
 _RECORD_LINES = 40
+# partners_with whose mechanism reads ONE-WAY (rel 10072: "Foxconn provides contract manufacturing to OpenAI") is
+# sent through this check too: the type is wrong, and a two-way type carries no direction to fix.
+ONE_WAY = re.compile(r"\b(suppl(y|ies|ying|ied)|provid(e|es|ing|ed)|contract[- ]manufactur\w*|manufactur(e|es|ing|ed) "
+                     r"for|sells? to|deploy(s|ed|ing)?|invest(s|ed|ing)? in|licens(e|es|ing|ed) to|acquir(e|es|ed|ing)|"
+                     r"built on|powered by)\b", re.I)
+RETYPE_TO = ("supplies", "deploys", "pilots", "invests_in", "acquires", "built_on")
+
+
+def one_way_partner(rel: dict[str, Any]) -> bool:
+    return rel.get("rel_type") == "partners_with" and bool(ONE_WAY.search(rel.get("mechanism") or ""))
 
 
 class DirectionVerdict(BaseModel):
@@ -34,9 +45,13 @@ class DirectionVerdict(BaseModel):
         min_length=5, max_length=300,
         description="The fact as ONE active-voice sentence: '<subject> <verb> <object>', "
                     "applying the type's direction rule.")
-    verdict: Literal["correct", "flip", "unclear"] = Field(
+    verdict: Literal["correct", "flip", "unclear", "retype"] = Field(
         description="correct: FROM/TO as given match the statement. flip: FROM and TO are swapped "
-                    "relative to the statement. unclear: the direction cannot be determined.")
+                    "relative to the statement. unclear: the direction cannot be determined. "
+                    "retype: ONLY for a partners_with item that is really one-way (see retype_to).")
+    retype_to: str = Field(default="", description=f"retype only: one of {', '.join(RETYPE_TO)}.")
+    actor_is_from: bool = Field(default=True, description="retype only: true if FROM does it to/for TO, "
+                                                          "false if TO does it to/for FROM.")
     reason: str = Field(min_length=5, max_length=300, description="Why, citing the item's wording.")
 
 
@@ -76,6 +91,13 @@ itself contain mistakes; use it only as a hint.
 ## Relationships to check
 {edges}
 
+partners_with items are two-way (both sides contribute). If the item or mechanism
+shows that one of the two does something one-way for / to / in the other — supplies
+components, hardware, software, manufacturing or services; deploys or pilots the
+other's product; invests in or acquires the other; builds its product on the
+other's platform — answer retype with retype_to and actor_is_from. A real
+partnership, or a one-way role towards a THIRD party, is correct.
+
 For EVERY [n] above: restate the fact as one active-voice sentence using the
 type's rule, then give the verdict and a short reason:
 - correct: the given FROM/TO match your sentence.
@@ -90,9 +112,10 @@ def check(client: genai.Client, *, model: str, thinking_level: str, finding: str
     from .extract import _gen_config  # noqa: PLC0415 (shared Gemini 2/3 request config)
     from .retry import call_with_retry  # noqa: PLC0415
 
-    used = sorted({e["rel_type"] for e in edges})
+    used = sorted({e["rel_type"] for e in edges} | ({"supplies", "deploys", "invests_in"} if any(
+        e["rel_type"] == "partners_with" for e in edges) else set()))
     prompt = _PROMPT.format(
-        rules="\n".join(f"- {t}: {rules[t]}" for t in used),
+        rules="\n".join(f"- {t}: {rules[t]}" for t in used if t in rules),
         finding=finding.strip(),
         article=f"\n## Article excerpt\n{article[:_ARTICLE_CHARS]}\n" if article else "",
         on_record="\n".join(on_record[:_RECORD_LINES]) or "(none)",
@@ -153,10 +176,15 @@ def apply_to_extraction(kept: list[dict[str, Any]], verdicts: dict[int, Directio
         r = kept[kept_i]
         r["direction_statement"] = v.statement
         r["direction_reason"] = v.reason
-        if v.verdict == "flip":
+        if v.verdict == "retype" and r.get("rel_type") == "partners_with" and v.retype_to in RETYPE_TO:
+            r["rel_type"] = v.retype_to
+            if not v.actor_is_from:
+                r["entity_a"], r["entity_b"] = r["entity_b"], r["entity_a"]
+            stats["retyped"] = stats.get("retyped", 0) + 1
+        elif v.verdict == "flip" and r.get("rel_type") != "partners_with":
             r["entity_a"], r["entity_b"] = r["entity_b"], r["entity_a"]
             stats["flipped"] += 1
-        elif v.verdict == "unclear":
+        elif v.verdict == "unclear" and r.get("rel_type") != "partners_with":   # two-way: nothing to review
             stats["unclear"] += 1
             r["direction_unclear"] = True       # → review queue once written (ingest.flag_unclear_directions)
     stats["deduped"] = dedupe_kept(kept)
