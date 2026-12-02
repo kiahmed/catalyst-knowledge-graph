@@ -32,6 +32,7 @@ import os
 import re
 import sys
 import threading
+from collections import OrderedDict
 import time
 from pathlib import Path
 from typing import Any
@@ -837,7 +838,7 @@ def og_card_page(card_id: str):
     except Exception as exc:
         _log("og_firestore_failed", card_id=card_id, error=str(exc))
 
-    generation = _png_blob_generation(card_id)
+    generation = (doc or {}).get("render_fp") or _png_blob_generation(card_id)
 
     if doc is not None:
         title = doc.get("headline") or GENERIC_TITLE
@@ -860,46 +861,92 @@ def og_card_page(card_id: str):
     )
 
 
-@app.get("/card-img/<card_id>.png")
-def og_card_image(card_id: str):
+# ── On-demand images (2026-12-02) ──────────────────────────────────
+# /card-img and /graph-img DRAW the PNG when asked, with the same code the batch render used (_load_card →
+# _render_png / _render_graph_png), instead of serving a stored copy: nothing to re-render after data fixes, no
+# growing bucket. The database copy is refreshed at most every _ONDEMAND_PULL_S; finished PNGs are cached per
+# instance by (kind, card, render_fp) and by the CDN (Cache-Control). Renders run one at a time per instance.
+# If drawing fails, the old stored PNG is served while it still exists.
+_ONDEMAND_LOCK = threading.Lock()
+_ONDEMAND_PULL_S = 600
+_ONDEMAND_MAX = 64
+_ondemand_state: dict[str, float] = {"pulled_at": 0.0}
+_ondemand_cache: "OrderedDict[tuple[str, str, str], bytes]" = OrderedDict()
+_IMG_HEADERS = {"Content-Type": "image/png", "Cache-Control": "public, max-age=3600, must-revalidate"}
+
+
+_CACHE_LOCK = threading.Lock()   # guards _ondemand_cache only — short, so a cache hit never waits on a render
+
+
+def _cache_get(key: tuple[str, str, str]) -> bytes | None:
+    with _CACHE_LOCK:
+        png = _ondemand_cache.get(key)
+        if png is not None:
+            _ondemand_cache.move_to_end(key)
+        return png
+
+
+def _cache_put(key: tuple[str, str, str], png: bytes) -> None:
+    with _CACHE_LOCK:
+        _ondemand_cache[key] = png
+        _ondemand_cache.move_to_end(key)
+        while len(_ondemand_cache) > _ONDEMAND_MAX:
+            _ondemand_cache.popitem(last=False)
+
+
+def _ondemand_png(kind: str, card_id: str) -> bytes | None:
+    """PNG for kind 'card' or 'graph', drawn now (or from the instance cache). None = no such card."""
+    doc = _fresh_card_doc(card_id)
+    if doc is None:
+        return None
+    key = (kind, card_id, str(doc.get("render_fp") or ""))
+    png = _cache_get(key)
+    if png is not None:
+        return png
+    with _ONDEMAND_LOCK:
+        png = _cache_get(key)              # a request queued behind the same render reuses its result
+        if png is not None:
+            return png
+        now = time.monotonic()
+        if now - _ondemand_state["pulled_at"] > _ONDEMAND_PULL_S or not Path(DUCKDB_PATH).exists():
+            _log("duckdb_pull", **_pull_duckdb())
+            _graph_doc_cache.clear()
+            _ondemand_state["pulled_at"] = now
+        card = _load_card(card_id)
+        if card is None:
+            return None
+        start = time.monotonic()
+        png = _render_png(card) if kind == "card" else _render_graph_png(card_id, card)
+        _log("ondemand_render", kind=kind, card_id=card_id, bytes=len(png), duration_s=round(time.monotonic() - start, 2))
+        _cache_put(key, png)               # before the render lock is released
+    return png
+
+
+def _serve_image(kind: str, card_id: str, prefix: str):
     if not _CARD_ID_RE.match(card_id):
         return "not found", 404
+    try:
+        png = _ondemand_png(kind, card_id)
+        if png is not None:
+            return png, 200, _IMG_HEADERS
+    except Exception as exc:  # noqa: BLE001 — fall back to the stored copy below
+        _log("ondemand_render_failed", kind=kind, card_id=card_id, error=str(exc))
     bucket = _cards_bucket()
-    if bucket is None:
+    blob = bucket.blob(f"{prefix}/{card_id}.png") if bucket is not None else None
+    if blob is None or not blob.exists():
         return "not found", 404
-    blob = bucket.blob(f"{STORAGE_CARDS_PREFIX}/{card_id}.png")
-    if not blob.exists():
-        return "not found", 404
-    # Card PNGs are ~100-300KB — download_as_bytes is fine at these sizes.
-    # max-age kept short: blobs get re-rendered/overwritten (e.g. the
-    # 1200x630 re-frame), and a long-lived Firebase CDN copy strands
-    # social crawlers on the stale image for the full TTL.
-    return (
-        blob.download_as_bytes(),
-        200,
-        {"Content-Type": "image/png",
-         "Cache-Control": "public, max-age=3600, must-revalidate"},
-    )
+    return blob.download_as_bytes(), 200, _IMG_HEADERS
+
+
+@app.get("/card-img/<card_id>.png")
+def og_card_image(card_id: str):
+    return _serve_image("card", card_id, STORAGE_CARDS_PREFIX)
 
 
 @app.get("/graph-img/<card_id>.png")
 def og_graph_image(card_id: str):
-    """Public URL for the catalyst subgraph poster — the image soljet-postiz
-    attaches. Mirrors /card-img/; served by the robotics-og service."""
-    if not _CARD_ID_RE.match(card_id):
-        return "not found", 404
-    bucket = _cards_bucket()
-    if bucket is None:
-        return "not found", 404
-    blob = bucket.blob(f"{STORAGE_GRAPHS_PREFIX}/{card_id}.png")
-    if not blob.exists():
-        return "not found", 404
-    return (
-        blob.download_as_bytes(),
-        200,
-        {"Content-Type": "image/png",
-         "Cache-Control": "public, max-age=3600, must-revalidate"},
-    )
+    """Public URL for the catalyst subgraph poster, drawn on demand (see _ondemand_png)."""
+    return _serve_image("graph", card_id, STORAGE_GRAPHS_PREFIX)
 
 
 @app.post("/render")
@@ -981,7 +1028,7 @@ def render_batch():
     _graph_doc_cache.clear()
     # cards=false → posters only (e.g. a forced graph re-render backfill
     # without re-rendering every card PNG).
-    cards_on = bool(body.get("cards", True))
+    cards_on = bool(body.get("cards", _env_bool("RENDER_CARD_IMAGES", False)))   # on demand since 2026-12-02
 
     # Mode 4: explicit card_ids list — targeted re-render (e.g. only the
     # posters affected by a template fix), no date-range sweep needed.
@@ -1040,7 +1087,7 @@ def render_batch():
 
     # Catalyst subgraph posters ride the same loop: same skip rules, own
     # prefix. graphs=false in the body turns them off for a run.
-    graphs_on = bool(body.get("graphs", True))
+    graphs_on = bool(body.get("graphs", _env_bool("RENDER_GRAPH_IMAGES", False)))   # on demand since 2026-12-02
     graphs_in_bucket: set[str] = set()
     if graphs_on and not force:
         try:

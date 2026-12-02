@@ -71,6 +71,7 @@ class OgRouteTests(unittest.TestCase):
                               lambda: FakeBucket({f"cards/{CARD_ID}.png": PNG_BYTES})),
             mock.patch.object(main, "STORAGE_CARDS_PREFIX", "cards"),
             mock.patch.object(main, "OG_ONLY", False),
+            mock.patch.object(main, "_fresh_card_doc", lambda cid: None),
         ]
         for p in self._patches:
             p.start()
@@ -250,6 +251,9 @@ class TestGraphImageRoute(unittest.TestCase):
     def setUp(self):
         main.app.config["TESTING"] = True
         self.client = main.app.test_client()
+        p = mock.patch.object(main, "_fresh_card_doc", lambda cid: None)   # stored-copy path
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_rejects_bad_id(self):
         self.assertEqual(self.client.get("/graph-img/..%2Fetc.png").status_code, 404)
@@ -275,6 +279,42 @@ class TestGraphImageRoute(unittest.TestCase):
         with mock.patch.object(main, "_cards_bucket", return_value=bucket):
             r = self.client.get("/graph-img/ROB-071826-002.png")
         self.assertEqual(r.status_code, 404)
+
+class TestOnDemandImages(unittest.TestCase):
+    """/card-img and /graph-img draw the PNG on demand (2026-12-02); the stored copy is only a fallback."""
+
+    def setUp(self):
+        main.app.config["TESTING"] = True
+        self.client = main.app.test_client()
+        main._ondemand_cache.clear()
+        self.renders = []
+        doc = {"headline": "h", "render_fp": "v3-abc"}
+        for p in (mock.patch.object(main, "_fresh_card_doc", lambda cid: doc if cid == CARD_ID else None),
+                  mock.patch.object(main, "_pull_duckdb", lambda: {"pulled": False}),
+                  mock.patch.object(main, "_load_card", lambda cid: {"headline": "h"}),
+                  mock.patch.object(main, "_render_png", lambda card: self.renders.append("card") or b"PNG_card"),
+                  mock.patch.object(main, "_render_graph_png", lambda cid, card: self.renders.append("graph") or b"PNG_graph"),
+                  mock.patch.object(main, "_cards_bucket", lambda: FakeBucket({f"cards/{CARD_ID}.png": PNG_BYTES}))):
+            p.start()
+        self.addCleanup(mock.patch.stopall)
+
+    def test_draws_card_and_graph_and_caches(self):
+        r = self.client.get(f"/card-img/{CARD_ID}.png")
+        self.assertEqual((r.status_code, r.data), (200, b"PNG_card"))
+        self.assertEqual(self.client.get(f"/graph-img/{CARD_ID}.png").data, b"PNG_graph")
+        self.client.get(f"/card-img/{CARD_ID}.png")
+        self.assertEqual(self.renders, ["card", "graph"])          # second card request served from the cache
+
+    def test_falls_back_to_stored_png_when_drawing_fails(self):
+        def boom(card):
+            raise RuntimeError("chromium died")
+        with mock.patch.object(main, "_render_png", boom):
+            r = self.client.get(f"/card-img/{CARD_ID}.png")
+        self.assertEqual((r.status_code, r.data), (200, PNG_BYTES))
+
+    def test_unknown_card_404(self):
+        self.assertEqual(self.client.get("/card-img/ROB-010101-001.png").status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

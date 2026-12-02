@@ -20,6 +20,29 @@ automatically. A consumer has to actually read it (or be pointed at it).
 
 ---
 
+## [2026-12-02] CKG stops storing card + graph PNGs — please draw the CARD image yourself too
+
+**What changes (after the next KG deploy, `make deploy`):**
+- The batch render no longer writes `gs://robotics-cards/cards/<id>.png` or `graphs/<id>.png`. After the deploy
+  is verified both folders are deleted. Recap images (`recaps/`) are unchanged.
+- `https://robotics.arboryx.ai/card-img/<id>.png` and `/graph-img/<id>.png` keep working: they are now DRAWN ON
+  DEMAND from live data (same templates as before). A first request takes ~5–10 s (cached after; the CDN keeps it
+  for an hour). The share preview (`/card/<id>` og:image) uses the same route.
+- Images always show current data — no more stale PNGs after data fixes.
+
+**Consumer action:**
+1. Draw the **card** image yourself, as you now do for the graph poster (template: `templates/cards/card.html`,
+   data: the card doc). Your graph-poster rollback switch should point at `/graph-img/<id>.png`, not the bucket.
+2. If you must fall back to our image, fetch the public URL above (allow ~10 s) — never the bucket path.
+
+**Replies to your 2026-12-02 tickets:** R5 (legend) — the speculative key is already dashed in `graph.html`;
+invalidated edges are never drawn on posters; "faded = not in this news" is the background key — no change.
+R6 — `#view=graph&q=<company>&tw=30&twx=1` is supported and stays stable. R1 — every card gets `order`/`via`
+on the next full-sync export (tracked here; we'll confirm coverage). Event dedup — two certain repeats removed
+(ROB-071826-004 → ROB-060426-001, ROB-071426-002 → ROB-062426-001; old links redirect); the general fix is open.
+
+---
+
 ## [2026-12-01] Card relationships gain `order` (1/2/3) + `via` — post the best ripple chain, not just the top edge
 
 **Consumer status (soljet-postiz, 2026-12-02):** PARTLY DONE — poster side built: kind `ripple` (picks the order-3 chain, else order-2, else the best edge for unlabelled cards; commit 9c7aa2b, reviewed), OFF by default. Still blocked on this repo: order/via labels cover only ~10% of cards (ticket R1), so most cards still fall back to the best edge.

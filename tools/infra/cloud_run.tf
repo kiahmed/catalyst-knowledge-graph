@@ -64,11 +64,11 @@ resource "google_cloud_run_v2_service" "robotics_render" {
 }
 
 # robotics-og — social-preview (Open Graph) deep links.
-# Same image as robotics-render, but OG_ONLY=true flips it into a tiny
-# read-only HTTP service: GET /card/<id> (per-card OG tags) and
-# GET /card-img/<id>.png (streams the already-rendered PNG from the private
-# cards bucket). POST /render + /render-batch return 404; no DuckDB envs,
-# Chromium never launches.
+# Same image as robotics-render, but OG_ONLY=true flips it into a read-only
+# HTTP service: GET /card/<id> (per-card OG tags), GET /card-img/<id>.png and
+# GET /graph-img/<id>.png — since 2026-12-02 the PNGs are DRAWN ON DEMAND
+# (Chromium, a read-only DuckDB copy refreshed every 10 min) instead of being
+# streamed from the bucket. POST /render + /render-batch return 404.
 #
 # PUBLIC BY DESIGN: Firebase Hosting rewrites /card/** and /card-img/**
 # here, and Hosting can't attach OIDC — so this service gets an allUsers
@@ -86,21 +86,22 @@ resource "google_cloud_run_v2_service" "robotics_og" {
 
   template {
     service_account = google_service_account.robotics_render.email
-    # No concurrency=1 override — OG requests are lightweight (no Chromium),
-    # so the Cloud Run default (80) is fine.
+    # On-demand renders run Chromium (one render at a time per instance), so a
+    # few requests per instance; a cold render takes ~5-10 s — crawlers wait.
+    max_instance_request_concurrency = 4
     scaling {
       min_instance_count = 0
       max_instance_count = 3
     }
-    timeout = "30s"
+    timeout = "60s"
 
     containers {
       image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.robotics.repository_id}/robotics-render:${var.image_tag}"
 
       resources {
         limits = {
-          cpu    = "1"
-          memory = "512Mi"
+          cpu    = "2"
+          memory = "2Gi"
         }
         cpu_idle = true
       }
@@ -108,6 +109,14 @@ resource "google_cloud_run_v2_service" "robotics_og" {
       env {
         name  = "OG_ONLY"
         value = "true"
+      }
+      env {
+        name  = "DUCKDB_GCS_BUCKET"   # read-only copy for on-demand images (the SA already has objectUser)
+        value = google_storage_bucket.robotics_data.name
+      }
+      env {
+        name  = "DUCKDB_PATH"
+        value = "/tmp/robotics.duckdb"
       }
       env {
         name  = "SECTOR"
