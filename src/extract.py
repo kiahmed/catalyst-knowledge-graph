@@ -215,6 +215,12 @@ structurally affected. Examples:
 
 You must emit BOTH kinds:
   - **direct** edges — what the finding explicitly states
+  - Every inferred / web_grounded / speculative edge must TOUCH a company the
+    finding names, or a company already linked to one by another edge you emit
+    (A → B → C). A true fact between two companies the story never reaches
+    ("BMW pilots Figure" on a Mercedes / Apptronik story) is off-topic: express
+    the impact instead ("Figure competes_with Apptronik"). Unconnected edges are
+    dropped at ingest.
   - **inferred** edges — second-order impact you reason about from
     market structure and known existing relationships
   - **web_grounded** edges — inferred AND supported by a cited URL

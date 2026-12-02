@@ -187,6 +187,27 @@ def checked_evidence(con: duckdb.DuckDBPyConnection, rel: dict[str, Any], ends: 
     return new, f"direct → {new}: {', '.join(missing)} not named in the card's own text"
 
 
+def unconnected_edges(con: duckdb.DuckDBPyConnection, rels: list[dict[str, Any]], name_to_id: dict[str, int],
+                      text: str, aliases: dict[str, set[str]]) -> set[int]:
+    """Indexes of edges that don't reach any company the story names (headline + finding — the export's in_story
+    text), not even through another edge on this card: off-topic background (e.g. "BMW pilots Figure" on a
+    Mercedes / Apptronik story). Same rule as the export's impact order (story.edge_orders → None). A card whose
+    story names no company keeps everything (market news; nothing to anchor on)."""
+    idx = [i for i, r in enumerate(rels) if name_to_id.get(r.get("entity_a")) is not None
+           and name_to_id.get(r.get("entity_b")) is not None]
+    ids = {name_to_id[rels[i][k]] for i in idx for k in ("entity_a", "entity_b")}
+    if not ids:
+        return set()
+    names = dict(con.execute(f"SELECT entity_id, name FROM entities WHERE entity_id IN ({','.join('?' * len(ids))})",
+                             list(ids)).fetchall())
+    named = {i for i in ids if story.mentioned(names.get(i, ""), text, aliases)}
+    if not named:
+        return set()
+    orders = story.edge_orders([{"from": name_to_id[rels[i]["entity_a"]], "to": name_to_id[rels[i]["entity_b"]]}
+                                for i in idx], named)
+    return {i for i, (order, _via) in zip(idx, orders) if order is None}
+
+
 def write_extraction(
     con: duckdb.DuckDBPyConnection,
     entry: dict[str, Any],
@@ -241,10 +262,16 @@ def write_extraction(
         symmetric = direction.symmetric_types()
         own_text = story_text(entry, result)          # for the direct-evidence check (no research text)
         aliases = story.load_aliases(con)
+        off_topic = unconnected_edges(con, result.relationships, name_to_id,
+                                      f"{result.headline}\n{entry.get('finding') or ''}", aliases)
         written: set[tuple[int, str, int]] = set()
-        for rel in result.relationships:
+        for i, rel in enumerate(result.relationships):
             a_id = name_to_id.get(rel.get("entity_a"))
             b_id = name_to_id.get(rel.get("entity_b"))
+            if i in off_topic:   # reaches no company the story names, not even through another edge on this card
+                log.info("edge_unconnected_dropped entry_id=%s edge=%s|%s|%s", entry.get("entry_id"),
+                         rel.get("entity_a"), rel.get("rel_type"), rel.get("entity_b"))
+                continue
             if a_id is None or b_id is None:
                 log.warning(
                     "skipping relationship with unresolved endpoint in %s: %s",

@@ -82,6 +82,17 @@ class TestDirectCheck(unittest.TestCase):
         # (competes_with is two-party: stored as Tesla→Agility by id order — the swap must not let "Tesla"
         #  vouch for Agility; this case failed before ends were paired up front)
 
+    def test_unconnected_edges_are_dropped(self):
+        bmw, figure = db.insert_entity(self.con, "BMW", None, "public_company"), \
+            db.insert_entity(self.con, "Figure", None, "private_company")
+        n2i = {"Tesla": self.tesla, "Agility Robotics": self.agility, "NVIDIA": self.nvidia, "BMW": bmw, "Figure": figure}
+        rels = [{"entity_a": "Tesla", "entity_b": "Agility Robotics"},      # touches the story → kept (order 2)
+                {"entity_a": "NVIDIA", "entity_b": "Agility Robotics"},     # via Agility → kept (order 3)
+                {"entity_a": "BMW", "entity_b": "Figure"}]                  # reaches nothing → dropped
+        aliases = story.load_aliases(self.con)
+        self.assertEqual(ingest.unconnected_edges(self.con, rels, n2i, "Tesla ramps Optimus", aliases), {2})
+        self.assertEqual(ingest.unconnected_edges(self.con, rels, n2i, "Robot market grows", aliases), set())  # no anchor
+
 
 if __name__ == "__main__":
     unittest.main()
