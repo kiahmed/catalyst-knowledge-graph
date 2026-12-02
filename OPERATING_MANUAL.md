@@ -283,7 +283,7 @@ Spec: `docs/technical_spec.md` §2.9b. Code: `src/recap.py`, `templates/cards/re
   `gs://robotics-cards/recaps/Robotics/<week>/<card_id>.png` — also
   write-once (`recaps_force` is the only overwrite; the bucket's 90-day
   lifecycle rule deletes them after 90 days). soljet-postiz posts from these; consumer guide:
-  `../soljet-postiz/docs/graph-posters.md` → "Weekly recap".
+  `../soljet-postiz/docs/robotics.md` → "Weekly recap".
 
 **Recap tab (Cards · Graph · Recap)** — `#view=recap`, rendered from the
 graph doc's `recap`. Hidden when there is no recap.

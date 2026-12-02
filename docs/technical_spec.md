@@ -908,7 +908,7 @@ postiz:
 > (`CKG-<sector>/graph/sectors/<sector>`), not the per-card `items` docs —
 > it is one array per sector, and copying it onto 600+ card docs would bloat
 > every write for no new information. Consumer contract:
-> `soljet-postiz/docs/graph-posters.md`.
+> `soljet-postiz/docs/robotics.md`.
 
 The original ask, kept for context:
 
@@ -1011,7 +1011,7 @@ entity-free-hook comment for why).
 > a sector trend; a reader gets a sentence and nothing to *look at*. This
 > section asks what picture would add information the node/edge graph and the
 > per-edge confidence do **not** already show. Consumer note:
-> `soljet-postiz/docs/graph-posters.md`; notice-board entry in
+> `soljet-postiz/docs/robotics.md`; notice-board entry in
 > `docs/soljet_postiz_posters_updates.md`.
 
 > **Built 2026-10-26 (pending deploy).** `src/recap.py` → `recap` block on the

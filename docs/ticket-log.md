@@ -15,6 +15,8 @@ new `## ` section with an `<a id="ticket-…"></a>` anchor; link them as `docs/t
 - [Ingest: a `direct` edge needs both ends named in the card's own text](#ticket-ingest-direct-evidence-check)
 - [ingest-time entity resolution — stop mislabeling at the source](#ticket-ingest-entity-resolution)
 - [Internal events (self-loop edges kept, shown only as a node-panel row)](#ticket-internal-events)
+- [Mini graph per catalyst for posting — order labels, chain poster, layers, legend](#ticket-mini-graph-posting)
+- [soljet-postiz now draws its own catalyst graph posters — CKG can stop rendering them for us](#ticket-poster-draws-own-graphs)
 - [Relationship subtypes (`rel_subtype`)](#ticket-relationship-subtypes)
 - [render fingerprint — know exactly which card images are out of date](#ticket-render-fingerprint)
 
@@ -194,7 +196,8 @@ _(was `#ticket-event-level-dedup`)_
 
 
 **Filed by:** soljet-postiz (consumer). **Owner:** catalyst-knowledge-graph.
-**Date:** 2026-07-19. **Severity:** medium — cosmetic upstream, but publicly visible
+**Date:** 2026-07-19.
+**Consumer status (soljet-postiz, 2026-12-02): OPEN** — no event key / `superseded_by` on cards yet; the unposted backlog still holds repeat-coverage cards. With the mini-graph plan (open_items Robotics §B) soljet-postiz will post the newest card of a repeated event, but it still needs this ticket to know which cards repeat. **Severity:** medium — cosmetic upstream, but publicly visible
 and directly billable downstream.
 
 ### Summary
@@ -812,3 +815,119 @@ it lists only cards whose drawing really changed.
 ### Known limit
 The card PNG is drawn from DuckDB and the poster from the Firestore doc. Both come from the same export, so they
 agree in normal operation. The stamp is the doc's hash at render time.
+
+---
+
+<a id="ticket-mini-graph-posting"></a>
+## Mini graph per catalyst for posting — order labels, chain poster, layers, legend
+
+**Filed by:** soljet-postiz (consumer). **Owner:** catalyst-knowledge-graph.
+**Date:** 2026-12-02.
+**Consumer status (soljet-postiz, 2026-12-02): OPEN** — soljet-postiz side BUILT, off by default (`ripple` post kind, commit 9c7aa2b, reviewed; uses the existing `graphs/` image as a stand-in until R3). R1–R6 are all still pending on this repo; going live waits on R1 (labels) and R3 (mini render). **Severity:** high for the robotics posting plan (blocks it); no user-facing break today.
+
+### Summary
+
+soljet-postiz is changing the robotics posting strategy: instead of posting each catalyst's **card**, it will
+post that catalyst's **mini graph** (the card's companies and the ripple around them) with a short takeaway,
+and keep plain cards for roughly 1 post in 5. The poster needs data and renders that only this repo can produce.
+
+### Why this repo, not the publisher
+
+The order/via labels, the layer rule and the images are computed here. The publisher must not re-derive them
+(same rule as quoting `headline` verbatim) and cannot render images.
+
+### Requirements
+
+- **R1 — Order/via labels on every card.** Today only ~10% of cards carry them in Firestore
+  (`CKG-Robotics/catalysts/items`: ~100 of 1,023 cards have any `order`, ~38 have an order-3 chain). Your
+  2026-12-01 notice says 169 of 1,023 cards have a chain after the deploy. Please deploy/backfill so **every**
+  card (old and new) has `order`/`via`, and tell us the resulting coverage (cards with order labels,
+  cards with an order-3 chain).
+- **R2 — A precomputed best chain per card.** Add to each card doc a small `mini` object so we never rank
+  edges ourselves: `nodes[]` (name, `layer`, `order`), `edges[]` (from, to, rel, `order`, `via`,
+  `evidence_type`, `confidence`, `mechanism`), at most 5 nodes, plus which chain is the highlight
+  (order-3 `A→B→C` if present, else the strongest order-2 edge, else the order-1 link) and a `score`.
+  Rank by evidence (direct/web_grounded > inferred; never speculative/flagged) then confidence/impact.
+- **R3 — A mini-graph poster per card.** A new render kind beside `graphs/`, e.g.
+  `gs://robotics-cards/minis/<card_id>.png`, 2400x1260, for every card whose `mini` has at least 3 nodes
+  (cards with fewer stay card posts). Layout: the story in the centre (order 1), companies it hits around
+  it (order 2), companies reached through them on the outside (order 3), joined by the `via` company. Node
+  fill = value-chain layer (capital / infra / maker / deployer / government), solid line = reported, dashed
+  = inferred, faded = background. No headline text on the image (the post text carries the takeaway); site
+  footer + "Information only — not investment advice". Tell us whether it is write-once or overwritten
+  (we read bytes pinned to the GCS generation either way).
+- **R4 — Layer as a field.** Ship each company's layer in the card's `entities[]` / graph doc (same rule as
+  `computeLayerDetail` plus `layer_overrides`), so we can colour and name layers without the browser.
+- **R5 — Legend fix** (existing graph posters too): `templates/cards/graph.html` draws the **speculative**
+  swatch solid though those edges are dashed (line ~112), and "invalidated" (dashed + faded) and "background"
+  (faded) have no legend entry. Make the swatches match the edges, then re-render.
+- **R6 — Explorer deep link is a contract.** We now link every recap post to
+  `https://robotics.arboryx.ai/#view=graph&q=<company>&tw=30&twx=1`. Please confirm it opens that
+  company's graph for the last 30 days (we read the code but have not clicked it in a browser), and keep
+  those hash params stable or tell us before renaming them.
+
+### What soljet-postiz will do
+
+New post kind (`ripple`) with its own schedule row and kill switches; pick the cards that clear a confidence
+gate; text from your `mini` highlight (takeaway, the non-obvious link, what to watch, a question), company
+@handles and your hashtags; link to the company's Explorer view.
+
+### Not in this ticket
+
+Track-record posts ("we flagged this link N days before it was confirmed") — needs the lifecycle detector,
+currently off. Weekly per-layer numbers for layer posts ("where the money moved") — a later ask once the
+layer field (R4) exists.
+
+### Full plan
+
+`soljet-postiz/docs/open_items.md` → Robotics §B–§E.
+
+---
+
+<a id="ticket-poster-draws-own-graphs"></a>
+## soljet-postiz now draws its own catalyst graph posters — CKG can stop rendering them for us
+
+**Filed by:** soljet-postiz (consumer). **Owner:** catalyst-knowledge-graph.
+**Date:** 2026-12-02. **Severity:** low — nothing breaks; a cost/maintenance saving on your side.
+**Supersedes** parts of [Mini graph per catalyst for posting](#ticket-mini-graph-posting): R3 (a mini-graph render)
+and R2 (a precomputed `mini` object) are **withdrawn**; R4 (layer as a field) is no longer needed by us.
+R1 (order/via labels on every card) and R5 (legend fix, for your own posters) still stand.
+
+### Summary
+
+The robotics posts now carry a graph image that **soljet-postiz draws itself** (`RIPPLE_IMAGE_SOURCE="render"`,
+live since 2026-12-02), in your poster style: headline, "<date> · Robotics catalyst graph", circles sized by
+connections and filled on your heat ramp, arrows coloured by evidence (inferred and speculative included), faded
+background, legend, card id. It mirrors `templates/cards/graph.html` (we read it, never changed it). Cards with
+more than 6 companies are focused on the ripple chain; smaller cards are drawn in full. No LLM, no browser.
+
+### What this means for you
+
+- **soljet-postiz no longer reads `gs://robotics-cards/graphs/<card_id>.png`** for new posts. If nothing else
+  uses those images you can **stop rendering and writing them** — they only existed for us, and the set keeps growing.
+  **Please check first** whether anything else consumes them (the site's `/graph-img/**` route, share/og:image
+  previews, crawlers) before you stop; we don't know.
+- **Caveat — please DON'T stop yet.** "No longer reads `graphs/`" is true only while our render switch is on. Our `--kind graph` slot still reads `graphs/` if it runs without the render switch (a rollback, or a channel that resumes later), so keep rendering until we confirm in a follow-up here that nothing of ours needs them.
+- Already-published posts keep the image they went out with; nothing to backfill.
+- We can roll back to your images with one config switch if you keep rendering them for now.
+
+### What we depend on (please keep stable, or tell us before changing)
+
+- Sector graph doc `CKG-Robotics/graph/sectors/Robotics`: `graph.nodes[].id` and `graph.nodes[].edge_count`
+  (node size = connections).
+- Card docs `CKG-Robotics/catalysts/items/<id>`: `headline`, `date`, `story_names_entities`;
+  `entities[]` with `name`, `ticker`, `in_story`; `relationships[]` with `from`, `to`, `rel`, `confidence`,
+  `evidence_type`, `status`, `in_story`, and (for the chain) `order`, `via`, `mechanism`.
+- The poster's copy of your **style constants** (colours, heat ramp, edge widths, fading rules) is a copy, not a link.
+  If you change `graph.html`'s look, please add a line to `soljet_postiz_posters_updates.md` so we can follow.
+
+### Still wanted from you
+
+- **R1** — order/via labels on every card (only ~10% of cards carry them today); the post text and the image
+  focus use them.
+- **R5** — the speculative swatch in your legend is drawn solid though those edges are dashed (and
+  "invalidated"/"background" have no entry). Matters only if you keep publishing those posters.
+
+### Plan reference
+
+`soljet-postiz/docs/open_items.md` → Robotics §B.

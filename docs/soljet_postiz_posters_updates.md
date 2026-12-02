@@ -22,6 +22,8 @@ automatically. A consumer has to actually read it (or be pointed at it).
 
 ## [2026-12-01] Card relationships gain `order` (1/2/3) + `via` — post the best ripple chain, not just the top edge
 
+**Consumer status (soljet-postiz, 2026-12-02):** PARTLY DONE — poster side built: kind `ripple` (picks the order-3 chain, else order-2, else the best edge for unlabelled cards; commit 9c7aa2b, reviewed), OFF by default. Still blocked on this repo: order/via labels cover only ~10% of cards (ticket R1), so most cards still fall back to the best edge.
+
 **What changed (after the next KG deploy, `make deploy`):** every edge in a card doc's `relationships`
 (Firestore `CKG-Robotics/catalysts/items/<id>`, and the export JSON) carries:
 - `order`: `1` = the story itself (both ends named in the card's news text); `2` = a company hit by the event
@@ -48,6 +50,8 @@ The product's value is the second- and third-order dotted lines readers miss.
 
 ## [2026-10-27c] Recap cards: one image per company (`kind: entity`), schema 2
 
+**Consumer status (soljet-postiz, 2026-12-02):** DONE — poster matches `kind == "entity"` / `"sector"` cards; one-card recap posts live (soljet-postiz commits 5a8775b, d6a739c; reviewed).
+
 **What changed (after the next KG deploy):**
 - `recap.schema` = 2. Cards are `kind: "entity"` (one per company — the
   "how much is confirmed" bar is now a panel ON that company's image, under
@@ -63,11 +67,13 @@ The product's value is the second- and third-order dotted lines readers miss.
 
 **Consumer action:** match chokepoint rows to `kind == "entity"` cards (was
 `mix`) and velocity rows to `kind == "sector"` (was `concentration`). Full
-guide: `soljet-postiz/docs/graph-posters.md` → "Weekly recap".
+guide: `soljet-postiz/docs/robotics.md` → "Weekly recap".
 
 ---
 
 ## [2026-10-27b] Card relationships gain `in_story`; posters fade background links
+
+**Consumer status (soljet-postiz, 2026-12-02):** PENDING (optional) — `in_story` is not used yet; planned: prefer `in_story` edges in the mini-graph text.
 
 **What changed (after the next KG deploy):** every card doc's
 `relationships[]` and `entities[]` carry `in_story` (true = named in the
@@ -84,6 +90,8 @@ rest is the extractor's background research, still valid but not this news.
 
 ## [2026-10-27] SHIPPED — 465 edgeless graph posters re-rendered (cards ROB-03xx → mid-Aug)
 
+**Consumer status (soljet-postiz, 2026-12-02):** DONE — nothing needed; graph bytes are read pinned to the GCS generation (f3c8a90, 019cd34). 465 re-renders confirmed.
+
 **What changed here:** every `graphs/<card_id>.png` last written in 2026-09
 (cards from March to ROB-081826, i.e. outside the 10-19 backfill) was drawn
 without edges and has been overwritten in place with the correct render.
@@ -97,6 +105,8 @@ keyed by URL alone, purge `graph_og_*` entries for these cards.
 ---
 
 ## [2026-10-26b] BUILT, NOT YET DEPLOYED — weekly recap chart cards (§2.9b)
+
+**Consumer status (soljet-postiz, 2026-12-02):** DONE — consumer built and live: verdict opens the post, row hashtags unioned, chart image attached (05a510c, 5a8775b, d6a739c; reviewed). Card kinds superseded by 10-27c.
 
 **Heads-up, no action until a "shipped" entry follows.** Two things change once deployed:
 1. **Entity insight headlines change wording** (correctness fix): mixed-type
@@ -128,6 +138,8 @@ keyed by URL alone, purge `graph_og_*` entries for these cards.
 
 ## [2026-10-26] PROPOSAL (no action required yet) — weekly recap gets comparison charts + a canonical page
 
+**Consumer status (soljet-postiz, 2026-12-02):** DONE — superseded by the shipped recap (10-26b / 10-27c).
+
 **What changed here:** nothing built. Analysis only: `technical_spec.md` §2.9b.
 
 **Context for the consumer:** soljet-postiz now posts the Monday sector digest
@@ -150,6 +162,8 @@ build against §2.9b until an entry here says it has shipped.
 ---
 
 ## [2026-10-19] Graph poster images can be served stale by caching consumers — no cache-buster on the graph PNG URL
+
+**Consumer status (soljet-postiz, 2026-12-02):** DONE — fixed on the poster side: `_og_graph_image` reads bytes pinned to the GCS generation (f3c8a90, 019cd34; reviewed).
 
 **What changed here:** nothing new — this documents an existing contract gap
 just discovered via a real incident (`ROB-101726-005` posted to social with
