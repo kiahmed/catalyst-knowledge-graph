@@ -316,5 +316,19 @@ class TestOnDemandImages(unittest.TestCase):
         self.assertEqual(self.client.get("/card-img/ROB-010101-001.png").status_code, 404)
 
 
+class TestRecapPrune(unittest.TestCase):
+    def test_keeps_only_this_week(self):
+        names = ["recaps/Robotics/2026-W48/a.png", "recaps/Robotics/2026-W49/a.png", "recaps/Robotics/2026-W49/b.png"]
+        blobs = [mock.MagicMock(name=n) for n in names]
+        for b, n in zip(blobs, names):
+            b.name = n
+        bucket = mock.MagicMock()
+        bucket.list_blobs.return_value = blobs
+        with mock.patch.object(main, "STORAGE_RECAPS_PREFIX", "recaps"):
+            self.assertEqual(main._prune_old_recaps(bucket, "Robotics", "2026-W49"), 1)
+        blobs[0].delete.assert_called_once()
+        blobs[1].delete.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

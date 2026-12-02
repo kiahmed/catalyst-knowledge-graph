@@ -461,8 +461,27 @@ def _render_recaps(sector: str, force: bool = False) -> dict[str, Any]:
         except Exception as exc:
             failed += 1
             _log("recap_failed", card_id=card.get("id"), week=week, error=str(exc))
+    pruned = _prune_old_recaps(bucket, sector, week) if bucket is not None and not failed else 0
     return {"recap_week": week, "recaps_rendered": rendered,
-            "recaps_skipped": skipped, "recaps_failed": failed}
+            "recaps_skipped": skipped, "recaps_failed": failed, "recaps_pruned": pruned}
+
+
+def _prune_old_recaps(bucket: Any, sector: str, week: str) -> int:
+    """Keep only this week's recap images (2026-12-02): once the current week is complete, every
+    recaps/<sector>/<older week>/ image is deleted. Best effort — a failed delete is retried next run."""
+    prefix = f"{STORAGE_RECAPS_PREFIX}/{sector}/"
+    n = 0
+    for blob in bucket.list_blobs(prefix=prefix):
+        if blob.name.startswith(f"{prefix}{week}/"):
+            continue
+        try:
+            blob.delete()
+            n += 1
+        except Exception as exc:  # noqa: BLE001
+            _log("recap_prune_failed", blob=blob.name, error=str(exc))
+    if n:
+        _log("recaps_pruned", week_kept=week, deleted=n)
+    return n
 
 
 # ── Catalyst subgraph posters ──────────────────────────────────────
