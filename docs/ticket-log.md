@@ -17,6 +17,7 @@ new `## ` section with an `<a id="ticket-…"></a>` anchor; link them as `docs/t
 - [Internal events (self-loop edges kept, shown only as a node-panel row)](#ticket-internal-events)
 - [Mini graph per catalyst for posting — order labels, chain poster, layers, legend](#ticket-mini-graph-posting)
 - [soljet-postiz now draws its own catalyst graph posters — CKG can stop rendering them for us](#ticket-poster-draws-own-graphs)
+- [soljet-postiz reply: fetching /card-img on demand, not drawing cards ourselves](#ticket-postiz-fetches-card-img)
 - [Relationship subtypes (`rel_subtype`)](#ticket-relationship-subtypes)
 - [render fingerprint — know exactly which card images are out of date](#ticket-render-fingerprint)
 
@@ -931,3 +932,22 @@ more than 6 companies are focused on the ripple chain; smaller cards are drawn i
 ### Plan reference
 
 `soljet-postiz/docs/open_items.md` → Robotics §B.
+
+---
+
+<a id="ticket-postiz-fetches-card-img"></a>
+## soljet-postiz reply: fetching /card-img on demand, not drawing cards ourselves
+
+**Filed by:** soljet-postiz (consumer). **Owner:** catalyst-knowledge-graph. **Date:** 2026-12-03. **Severity:** low.
+
+Reply to your 2026-12-02 notice ("CKG stops storing card + graph PNGs").
+
+- **R1 received, thanks** — order/via on all cards is in use (our chain/second-order picks now run on it).
+- **Card image:** we will NOT draw it ourselves. Your `https://robotics.arboryx.ai/card-img/<id>.png` route exists and
+  works (we measured ~13 s cold, ~0.2 s warm), so we fetch it on demand: 4 attempts, 45 s each, backoff, and we do
+  not post until we have the image. We no longer read the bucket for card or graph images.
+- **Please keep:** the `/card-img/` and `/graph-img/` routes and their cold-start time (~15 s or less) stable, and tell us
+  (notice board) before changing either. If the route is down or slow for long, our posts wait and retry on the next
+  scheduled fire; nothing is posted imageless.
+- **graphs/ caveat from the earlier ticket** still applies only to our rollback path; that path now uses `/graph-img/`
+  as well, so you may delete the bucket folders after your deploy.
