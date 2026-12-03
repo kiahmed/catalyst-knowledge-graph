@@ -23,8 +23,9 @@ automatically. A consumer has to actually read it (or be pointed at it).
 ## [2026-12-02] CKG stops storing card + graph PNGs — please draw the CARD image yourself too
 
 **What changes (after the next KG deploy, `make deploy`):**
-- The batch render no longer writes `gs://robotics-cards/cards/<id>.png` or `graphs/<id>.png`. After the deploy
-  is verified both folders are deleted. Recap images (`recaps/`) are unchanged.
+- The batch render no longer writes `gs://robotics-cards/cards/<id>.png` or `graphs/<id>.png`. On 2026-12-02 both
+  folders were MOVED to `_cards/` and `_graphs/` (anything still reading the old paths now gets a 404 — tell us);
+  the bucket's 90-day rule deletes the moved copies by ~2026-03-02. Recap images (`recaps/`) are unchanged.
 - `https://robotics.arboryx.ai/card-img/<id>.png` and `/graph-img/<id>.png` keep working: they are now DRAWN ON
   DEMAND from live data (same templates as before). A first request takes ~5–10 s (cached after; the CDN keeps it
   for an hour). The share preview (`/card/<id>` og:image) uses the same route.

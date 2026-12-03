@@ -20,6 +20,17 @@ resource "google_storage_bucket" "robotics_data" {
     }
   }
 
+  # Old Cloud Functions source zips from deploys (needed only while building): delete after 30 days.
+  lifecycle_rule {
+    condition {
+      age            = 30
+      matches_prefix = ["function-sources/"]
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
   # Card images older than 90 days are stale (delete; re-render on demand if needed).
   lifecycle_rule {
     condition {
