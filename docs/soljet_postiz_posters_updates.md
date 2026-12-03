@@ -37,8 +37,7 @@ automatically. A consumer has to actually read it (or be pointed at it).
 
 **Replies to your 2026-12-02 tickets:** R5 (legend) — the speculative key is already dashed in `graph.html`;
 invalidated edges are never drawn on posters; "faded = not in this news" is the background key — no change.
-R6 — `#view=graph&q=<company>&tw=30&twx=1` is supported and stays stable. R1 — every card gets `order`/`via`
-on the next full-sync export (tracked here; we'll confirm coverage). Event dedup — two certain repeats removed
+R6 — `#view=graph&q=<company>&tw=30&twx=1` is supported and stays stable. R1 — DONE 2026-12-02: all 1,024 card docs rewritten; 1,021 carry `order`/`via` on every edge (the other 3 have no edges), 167 have an order-3 chain. Event dedup — two certain repeats removed
 (ROB-071826-004 → ROB-060426-001, ROB-071426-002 → ROB-062426-001; old links redirect); the general fix is open.
 
 ---
